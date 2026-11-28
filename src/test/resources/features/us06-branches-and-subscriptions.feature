@@ -33,3 +33,51 @@ Feature: Physical Branches and Location Subscriptions
     When the client sends a "GET" request to "/api/v1/branches/00000000-0000-0000-0000-000000009999"
     Then the response status code should be 404
     And the JSON response should contain an error message indicating branch not found
+
+  @US06 @happy-path @b2c-catalog
+  # User Story: US06 - Query B2C branch catalog and resolve branch operating hours availability
+  Scenario: Authenticated customer queries the B2C branch catalog and branch availability
+    Given an authenticated user with role "CUSTOMER"
+    When the client sends a "GET" request to "/api/v1/branches/catalog"
+    Then the response status code should be 200
+    When the client sends a "GET" request to "/api/v1/branches/branch-uuid-01/availability?date=2026-11-30"
+    Then the response status code should be 200
+    And the JSON response should contain availability fields "open", "openTime", and "closeTime"
+
+  @US06 @happy-path @operating-hours
+  # User Story: US06 - Configure workshop operating hours and branch holiday exceptions
+  Scenario: Workshop administrator configures weekly operating hours for a workshop
+    Given an authenticated user with role "WORKSHOP_ADMIN" authorized for workshop "workshop-uuid-01"
+    When the client sends a "PUT" request to "/api/v1/workshops/workshop-uuid-01/operating-hours" with JSON payload:
+      """
+      {
+        "schedule": [
+          {
+            "dayOfWeek": "MONDAY",
+            "openTime": "08:00:00",
+            "closeTime": "18:00:00",
+            "active": true
+          }
+        ]
+      }
+      """
+    Then the response status code should be 200
+
+  @US06 @negative @operating-hours
+  # User Story: US06 - Reject unauthorized operating hours mutation by customer
+  Scenario: Customer attempting to update branch operating hours receives HTTP 403 Forbidden
+    Given an authenticated user with role "CUSTOMER"
+    When the client sends a "PUT" request to "/api/v1/branches/branch-uuid-01/operating-hours" with JSON payload:
+      """
+      {
+        "schedule": [
+          {
+            "dayOfWeek": "MONDAY",
+            "openTime": "09:00:00",
+            "closeTime": "17:00:00",
+            "active": true
+          }
+        ]
+      }
+      """
+    Then the response status code should be 403

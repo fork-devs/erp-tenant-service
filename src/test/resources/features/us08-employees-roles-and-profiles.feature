@@ -34,3 +34,11 @@ Feature: Employee Lifecycle, Role Matrix, and Branch History
     When the client sends a "GET" request to "/api/v1/employees/00000000-0000-0000-0000-000000009999"
     Then the response status code should be 404
     And the JSON response should contain an error message indicating employee not found
+
+  @US08 @happy-path @customer-profile
+  # User Story: US08 - Resolve authenticated customer context in /api/v1/profiles/me
+  Scenario: Authenticated customer retrieves their unified profile context
+    Given an authenticated user with role "CUSTOMER"
+    When the client sends a "GET" request to "/api/v1/profiles/me"
+    Then the response status code should be 200
+    And the JSON response should contain a resolved "customer" profile object

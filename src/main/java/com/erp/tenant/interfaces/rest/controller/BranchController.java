@@ -165,10 +165,14 @@ public class BranchController {
         }
         BranchJpaEntity entity = branchRepository.findById(branchId)
                 .orElseThrow(() -> new BranchNotFoundException(branchId));
+        String previousUrl = entity.getBannerImageUrl();
         MediaUploadClient.UploadedMedia uploaded = mediaUploadClient.upload(file, "branches/" + branchId);
         entity.setBannerImageUrl(uploaded.url());
         entity.setUpdatedAt(java.time.Instant.now());
         branchRepository.save(entity);
+        if (previousUrl != null && !previousUrl.equals(uploaded.url())) {
+            mediaUploadClient.deleteBestEffort(previousUrl);
+        }
         return ResponseEntity.ok(new BranchResponse(
                 entity.getId(),
                 entity.getWorkshopId(),
@@ -180,6 +184,26 @@ public class BranchController {
                 entity.getLatitude(),
                 entity.getLongitude()
         ));
+    }
+
+    @DeleteMapping("/{branchId}/banner")
+    @PreAuthorize("isAuthenticated() and @multiTenancySecurityService.isAuthorizedForBranch(#branchId)")
+    @Transactional
+    @Operation(summary = "Eliminar Banner de Sede", description = "Elimina el banner actual de Cloudflare R2 y limpia la referencia en la sede")
+    public ResponseEntity<Void> deleteBanner(@PathVariable UUID branchId) {
+        if (branchRepository == null) {
+            throw new IllegalStateException("Branch repository is not configured");
+        }
+        BranchJpaEntity entity = branchRepository.findById(branchId)
+                .orElseThrow(() -> new BranchNotFoundException(branchId));
+        String previousUrl = entity.getBannerImageUrl();
+        entity.setBannerImageUrl(null);
+        entity.setUpdatedAt(java.time.Instant.now());
+        branchRepository.save(entity);
+        if (mediaUploadClient != null) {
+            mediaUploadClient.deleteBestEffort(previousUrl);
+        }
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{branchId}/subscription")

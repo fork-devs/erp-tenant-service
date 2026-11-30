@@ -155,16 +155,25 @@ public class ProfileController {
             }
         }
 
+        String newUrl = request.profileImageUrl().trim();
         Instant now = Instant.now();
         ownerOpt.ifPresent(o -> {
-            o.setProfileImageUrl(request.profileImageUrl().trim());
+            String previousUrl = o.getProfileImageUrl();
+            o.setProfileImageUrl(newUrl);
             o.setUpdatedAt(now);
             ownerProfileRepository.save(o);
+            if (mediaUploadClient != null && previousUrl != null && !previousUrl.equals(newUrl)) {
+                mediaUploadClient.deleteBestEffort(previousUrl);
+            }
         });
         empOpt.ifPresent(e -> {
-            e.setProfileImageUrl(request.profileImageUrl().trim());
+            String previousUrl = e.getProfileImageUrl();
+            e.setProfileImageUrl(newUrl);
             e.setUpdatedAt(now);
             employeeProfileRepository.save(e);
+            if (mediaUploadClient != null && previousUrl != null && !previousUrl.equals(newUrl)) {
+                mediaUploadClient.deleteBestEffort(previousUrl);
+            }
         });
 
         return ResponseEntity.ok(buildContextResponse(userId, auth));

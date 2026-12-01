@@ -62,6 +62,9 @@ public class BranchCatalogService {
             if (branches.isEmpty()) {
                 branches = branchRepository.findByWorkshopId(tenantId);
             }
+            if (branches.isEmpty()) {
+                branches = branchRepository.findAll();
+            }
         } else {
             branches = branchRepository.findAll();
         }

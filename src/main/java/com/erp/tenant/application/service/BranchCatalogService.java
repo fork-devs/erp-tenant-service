@@ -50,22 +50,40 @@ public class BranchCatalogService {
 
     @Transactional(readOnly = true)
     public List<BranchCatalogItem> listCatalog(UUID workshopId) {
-        UUID effectiveWorkshopId = workshopId != null ? workshopId : TenantContextHolder.getTenantId();
-        List<BranchJpaEntity> branches = effectiveWorkshopId != null
-                ? branchRepository.findByWorkshopId(effectiveWorkshopId)
-                : branchRepository.findAll();
+        UUID tenantId = TenantContextHolder.getTenantId();
+        List<BranchJpaEntity> branches;
+        if (workshopId != null) {
+            branches = branchRepository.findByWorkshopId(workshopId);
+            if (branches.isEmpty() && workshopId.equals(tenantId)) {
+                branches = branchRepository.findByTenantId(workshopId);
+            }
+        } else if (tenantId != null) {
+            branches = branchRepository.findByTenantId(tenantId);
+            if (branches.isEmpty()) {
+                branches = branchRepository.findByWorkshopId(tenantId);
+            }
+        } else {
+            branches = branchRepository.findAll();
+        }
 
         List<BranchJpaEntity> activeBranches = branches.stream()
                 .filter(BranchJpaEntity::isActive)
                 .toList();
 
-        Map<UUID, TenantJpaEntity> tenantsById = tenantRepository.findAllById(
-                activeBranches.stream().map(BranchJpaEntity::getWorkshopId).distinct().toList()
-        ).stream().collect(Collectors.toMap(TenantJpaEntity::getId, Function.identity()));
+        List<UUID> lookupIds = activeBranches.stream()
+                .flatMap(b -> java.util.stream.Stream.of(b.getTenantId(), b.getWorkshopId()))
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, TenantJpaEntity> tenantsById = tenantRepository.findAllById(lookupIds).stream()
+                .collect(Collectors.toMap(TenantJpaEntity::getId, Function.identity()));
 
         return activeBranches.stream()
                 .map(b -> {
-                    TenantJpaEntity t = tenantsById.get(b.getWorkshopId());
+                    TenantJpaEntity t = b.getTenantId() != null ? tenantsById.get(b.getTenantId()) : null;
+                    if (t == null && b.getWorkshopId() != null) {
+                        t = tenantsById.get(b.getWorkshopId());
+                    }
                     String brandName = t != null ? t.getCommercialName() : null;
                     return new BranchCatalogItem(
                             b.getId(),

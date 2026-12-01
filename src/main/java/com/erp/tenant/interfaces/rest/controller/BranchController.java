@@ -14,6 +14,7 @@ import com.erp.tenant.infrastructure.adapter.external.MediaUploadClient;
 import com.erp.tenant.infrastructure.persistence.entity.BranchJpaEntity;
 import com.erp.tenant.infrastructure.persistence.repository.SpringDataBranchRepository;
 import com.erp.tenant.infrastructure.security.MultiTenancySecurityService;
+import com.erp.tenant.infrastructure.security.TenantContextHolder;
 import com.erp.tenant.interfaces.rest.dto.request.AssignBranchSubscriptionRequest;
 import com.erp.tenant.interfaces.rest.dto.request.CreateBranchRequest;
 import com.erp.tenant.interfaces.rest.dto.request.UpdateBranchRequest;
@@ -109,9 +110,15 @@ public class BranchController {
     }
 
     @GetMapping("/{branchId}")
-    @PreAuthorize("isAuthenticated() and @multiTenancySecurityService.isAuthorizedForBranch(#branchId)")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Obtener Sede por ID", description = "Retorna detalle de la sede")
     public ResponseEntity<BranchResponse> getBranchById(@PathVariable UUID branchId) {
+        boolean authorized = multiTenancySecurityService == null
+                || multiTenancySecurityService.isAuthorizedForBranch(branchId)
+                || isSameTenantCustomer(branchId);
+        if (!authorized) {
+            throw new org.springframework.security.access.AccessDeniedException("Access denied for branch: " + branchId);
+        }
         BranchResult result = getBranchesUseCase.getById(branchId);
         return ResponseEntity.ok(BranchResponse.from(result));
     }
@@ -130,12 +137,52 @@ public class BranchController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Listar Sedes de un Taller", description = "Lista sedes del taller, filtrando por acceso del caller")
-    public ResponseEntity<List<BranchResponse>> listBranches(@RequestParam(name = "workshopId") UUID workshopId) {
-        List<BranchResponse> responses = getBranchesUseCase.listByWorkshop(workshopId).stream()
-                .filter(b -> multiTenancySecurityService == null || multiTenancySecurityService.isAuthorizedForBranch(b.id()))
+    public ResponseEntity<List<BranchResponse>> listBranches(@RequestParam(name = "workshopId", required = false) UUID workshopId) {
+        if (workshopId == null && isCustomerPrincipal() && branchRepository != null && TenantContextHolder.getTenantId() != null) {
+            return ResponseEntity.ok(toCustomerBranchResponses(TenantContextHolder.getTenantId()));
+        }
+        UUID effectiveWorkshopId = workshopId != null ? workshopId : TenantContextHolder.getTenantId();
+        List<BranchResult> raw = effectiveWorkshopId != null
+                ? getBranchesUseCase.listByWorkshop(effectiveWorkshopId)
+                : List.of();
+        if (raw.isEmpty() && isCustomerPrincipal() && branchRepository != null && TenantContextHolder.getTenantId() != null) {
+            return ResponseEntity.ok(toCustomerBranchResponses(TenantContextHolder.getTenantId()));
+        }
+        List<BranchResponse> responses = raw.stream()
+                .filter(b -> multiTenancySecurityService == null
+                        || multiTenancySecurityService.isAuthorizedForBranch(b.id())
+                        || isSameTenantCustomer(b.id()))
                 .map(BranchResponse::from)
                 .toList();
         return ResponseEntity.ok(responses);
+    }
+
+    private List<BranchResponse> toCustomerBranchResponses(UUID tenantId) {
+        return branchRepository.findByTenantId(tenantId).stream()
+                .filter(BranchJpaEntity::isActive)
+                .map(b -> new BranchResponse(
+                        b.getId(), b.getWorkshopId(), b.getCode(), b.getName(),
+                        b.getAddress(), b.getPhone(), b.getBannerImageUrl(),
+                        b.getLatitude(), b.getLongitude()
+                ))
+                .toList();
+    }
+
+    private boolean isCustomerPrincipal() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getAuthorities() == null) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_CUSTOMER".equalsIgnoreCase(a.getAuthority())
+                        || "ROLE_CLIENTE".equalsIgnoreCase(a.getAuthority()));
+    }
+
+    private boolean isSameTenantCustomer(UUID branchId) {
+        if (!isCustomerPrincipal() || branchRepository == null || TenantContextHolder.getTenantId() == null) {
+            return false;
+        }
+        return branchRepository.findByIdAndTenantId(branchId, TenantContextHolder.getTenantId()).isPresent();
     }
 
     @PostMapping("/{branchId}/subscriptions")

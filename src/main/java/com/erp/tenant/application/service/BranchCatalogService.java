@@ -51,22 +51,17 @@ public class BranchCatalogService {
     @Transactional(readOnly = true)
     public List<BranchCatalogItem> listCatalog(UUID workshopId) {
         UUID tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null) {
+            return List.of();
+        }
         List<BranchJpaEntity> branches;
         if (workshopId != null) {
-            branches = branchRepository.findByWorkshopId(workshopId);
+            branches = branchRepository.findByWorkshopIdAndTenantId(workshopId, tenantId);
             if (branches.isEmpty() && workshopId.equals(tenantId)) {
-                branches = branchRepository.findByTenantId(workshopId);
-            }
-        } else if (tenantId != null) {
-            branches = branchRepository.findByTenantId(tenantId);
-            if (branches.isEmpty()) {
-                branches = branchRepository.findByWorkshopId(tenantId);
-            }
-            if (branches.isEmpty()) {
-                branches = branchRepository.findAll();
+                branches = branchRepository.findByTenantId(tenantId);
             }
         } else {
-            branches = branchRepository.findAll();
+            branches = branchRepository.findByTenantId(tenantId);
         }
 
         List<BranchJpaEntity> activeBranches = branches.stream()

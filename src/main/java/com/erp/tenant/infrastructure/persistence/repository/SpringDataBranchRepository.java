@@ -11,6 +11,7 @@ import java.util.UUID;
 @Repository
 public interface SpringDataBranchRepository extends JpaRepository<BranchJpaEntity, UUID> {
     Optional<BranchJpaEntity> findByIdAndTenantId(UUID id, UUID tenantId);
+    List<BranchJpaEntity> findByTenantId(UUID tenantId);
     List<BranchJpaEntity> findByWorkshopId(UUID workshopId);
     List<BranchJpaEntity> findByWorkshopIdAndTenantId(UUID workshopId, UUID tenantId);
     boolean existsByWorkshopIdAndCodeIgnoreCase(UUID workshopId, String code);

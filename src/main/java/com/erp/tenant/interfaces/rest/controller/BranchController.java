@@ -158,11 +158,7 @@ public class BranchController {
     }
 
     private List<BranchResponse> toCustomerBranchResponses(UUID tenantId) {
-        List<BranchJpaEntity> branches = branchRepository.findByTenantId(tenantId);
-        if (branches.isEmpty()) {
-            branches = branchRepository.findAll();
-        }
-        return branches.stream()
+        return branchRepository.findByTenantId(tenantId).stream()
                 .filter(BranchJpaEntity::isActive)
                 .map(b -> new BranchResponse(
                         b.getId(), b.getWorkshopId(), b.getCode(), b.getName(),
@@ -183,10 +179,10 @@ public class BranchController {
     }
 
     private boolean isSameTenantCustomer(UUID branchId) {
-        if (!isCustomerPrincipal() || branchRepository == null) {
+        if (!isCustomerPrincipal() || branchRepository == null || TenantContextHolder.getTenantId() == null) {
             return false;
         }
-        return branchRepository.findById(branchId)
+        return branchRepository.findByIdAndTenantId(branchId, TenantContextHolder.getTenantId())
                 .filter(BranchJpaEntity::isActive)
                 .isPresent();
     }
